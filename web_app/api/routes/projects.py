@@ -8,7 +8,6 @@ from api import api_bp
 from api.auth import validate_api_key
 from osprey.db import run_query
 from osprey.services import folder_stats as folder_stats_service
-from osprey.services import folders as folder_service
 from osprey.services import projects as project_service
 
 
@@ -84,27 +83,15 @@ def api_recalculate_project_folder_stats(project_alias=None):
         except (TypeError, ValueError):
             return jsonify({'error': 'status must be an integer'}), 400
 
-    folder_rows = folder_service.list_folder_ids_for_project(
-        project_id, transcription, status=status,
-    )
-    logger.info(
-        "api_recalculate_project_folder_stats | project_alias={} | status={} | folders={}".format(
-            project_alias, status, len(folder_rows),
-        )
-    )
-
-    results = []
-    for row in folder_rows:
-        results.append(
-            folder_stats_service.recalculate_folder_stats(
-                project_id, row['folder_id'], transcription,
-            )
-        )
-
     try:
-        folder_stats_service.recalculate_project_stats(project_id, transcription)
+        results = folder_stats_service.recalculate_project_stats(project_id, transcription, status=status)
     except ValueError as err:
         return jsonify({'error': str(err)}), 400
+    logger.info(
+        "api_recalculate_project_folder_stats | project_alias={} | status={} | folders={}".format(
+            project_alias, status, len(results),
+        )
+    )
 
     return jsonify({
         'result': True,

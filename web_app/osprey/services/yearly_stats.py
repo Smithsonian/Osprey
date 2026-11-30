@@ -30,10 +30,12 @@ def refresh_project_stats():
     """Recalculate projects_stats for every ongoing, listed project.
 
     Uses the same roll-up the worker runs after each folder
-    (folder_stats.recalculate_project_stats): images and objects counted from
-    the project's files, and the folder file counts. Projects with no files
-    in Osprey are left as they are, since that roll-up only updates projects
-    it finds files for. Completed projects are not recalculated: their
+    (folder_stats.recalculate_project_stats): each folder recounted from its
+    files, then images and objects counted from the project's files and the
+    folder file counts rolled up. Projects with no files
+    in Osprey get an empty projects_stats row if they had none, and keep
+    their values otherwise, since that roll-up only updates projects it finds
+    files for. Completed projects are not recalculated: their
     totals no longer change.
 
     One project failing (e.g. an invalid project_object_query) does not stop

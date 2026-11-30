@@ -459,11 +459,23 @@
         return reasons;
     }
 
-    function reasonBadgeHtml(reason, count) {
+    // Folder-list filter that shows the folders behind each attention reason.
+    var ATTENTION_REASON_FILTERS = {
+        folder_error: 'errors',
+        file_errors: 'errors',
+        qc_failed: 'qc',
+        qc_pending: 'qc_pending',
+        transcription_qc_failed: 'transcription_qc'
+    };
+
+    // A count badge that, when clicked, applies `filterMode` to the folder list.
+    function reasonBadgeHtml(reason, count, filterMode) {
         var cls = reason.severity === 0 ? 'text-bg-danger' : 'text-bg-warning';
-        return '<span class="badge ' + cls + '">' + escapeHtml(reason.label) +
-            (count === undefined ? '' : ' <span class="dashboard-attention-count">' + count + '</span>') +
-            '</span>';
+        return '<button type="button" class="badge ' + cls + ' dashboard-attention-badge"' +
+            ' data-attention-filter="' + escapeHtml(filterMode) + '"' +
+            ' title="Show these folders in the folder list">' + escapeHtml(reason.label) +
+            ' <span class="dashboard-attention-count">' + count + '</span>' +
+            '</button>';
     }
 
     function storageGet(key) {
@@ -492,8 +504,6 @@
         }
         return 'updated ' + Math.floor(minutes / 60) + ' h ago';
     }
-
-    var ATTENTION_LIST_LIMIT = 12;
 
     function initDashboardFolders() {
         var panel = document.getElementById('dashboard-folder-panel');
@@ -964,42 +974,24 @@
                 return totals[a].reason.severity - totals[b].reason.severity;
             });
 
-            var html = '<div class="dashboard-attention-totals mb-2">' +
+            body.innerHTML = '<div class="dashboard-attention-totals">' +
                 reasonOrder.map(function (key) {
-                    return reasonBadgeHtml(totals[key].reason, totals[key].count);
+                    var mode = ATTENTION_REASON_FILTERS[key];
+                    return reasonBadgeHtml(totals[key].reason, totals[key].count,
+                        isValidFilter(mode) ? mode : 'attention');
                 }).join('') + '</div>';
-
-            html += '<ul class="list-group list-group-flush dashboard-attention-list">';
-            folders.slice(0, ATTENTION_LIST_LIMIT).forEach(function (item) {
-                var href = appRoot + '/dashboard/' + encodeURIComponent(projectAlias) + '/' + item.folder.folder_id + '/';
-                html += '<li class="list-group-item px-0">' +
-                    '<a href="' + href + '" class="dashboard-attention-row">' +
-                    '<span class="dashboard-folder-dot ' + dotClass(item.folder, qcEnabled) + '" aria-hidden="true"></span>' +
-                    '<span class="dashboard-attention-name">' + escapeHtml(item.folder.folder) + '</span>' +
-                    '</a>' +
-                    '<span class="dashboard-attention-reasons">' +
-                    item.reasons.map(function (reason) { return reasonBadgeHtml(reason); }).join('') +
-                    (item.folder.fileCount ? '<span class="text-muted small">' + escapeHtml(item.folder.fileCount) + '</span>' : '') +
-                    '</span></li>';
-            });
-            html += '</ul>';
-
-            if (folders.length > ATTENTION_LIST_LIMIT) {
-                html += '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="dashboard-attention-show-all">' +
-                    'Show all ' + folders.length + ' in the folder list</button>';
-            }
-            body.innerHTML = html;
         }
 
-        // "Show all" sends the reader to the folder list with that filter on.
+        // A count badge sends the reader to the folder list with that filter on.
         document.addEventListener('click', function (event) {
-            if (!event.target.closest('#dashboard-attention-show-all')) {
+            var badge = event.target.closest('[data-attention-filter]');
+            if (!badge) {
                 return;
             }
             if (searchInput) {
                 searchInput.value = '';
             }
-            setFilter('attention');
+            setFilter(badge.getAttribute('data-attention-filter'));
             render(false);
             var target = desktopEl && desktopEl.offsetParent !== null ?
                 desktopEl.querySelector('a.dashboard-folder-row') : mobileSelect;

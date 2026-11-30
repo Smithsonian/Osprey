@@ -3,6 +3,7 @@
 from logger import api_logger as logger
 from osprey import audit
 from osprey.db import query_database_insert, run_query
+from osprey.services import folders as folder_service
 from osprey.services.file_checks import assert_safe_sql_expression
 
 
@@ -331,111 +332,98 @@ def recalculate_folder_stats(project_id, folder_id, transcription):
     }
 
 
-def recalculate_project_stats(project_id, transcription):
-    """Roll up folder totals into projects_stats.
-
-    Raises ValueError with message 'Invalid project_object_query' or
-    'Invalid other_stat_calc' when a stored expression fails validation.
-    """
-    # Update images_taken count
+def _project_files_scope(transcription):
+    """FROM/WHERE selecting one project's files (and their folders)."""
     if transcription == 1:
-        query = (
-            "with data as "
-            "  (select fol.project_id, count(f.file_name) as no_files "
-            "          from transcription_files f, transcription_folders fol "
-            "          where fol.project_id = %(project_id)s "
-            "            and fol.folder_transcription_id = f.folder_transcription_id)"
-            "UPDATE projects_stats p, data SET p.images_taken = data.no_files "
-            "where p.project_id = data.project_id"
-        )
-    else:
-        query = (
-            "with data as "
-            "  (select fol.project_id, count(f.file_name) as no_files "
-            "          from files f, folders fol "
-            "          where fol.project_id = %(project_id)s and fol.folder_id = f.folder_id)"
-            "UPDATE projects_stats p, data SET p.images_taken = data.no_files "
-            "where p.project_id = data.project_id"
-        )
-    res = query_database_insert(query, {'project_id': project_id})
-    logger.info("project_stats: images_taken|{}|{}".format(project_id, res))
+        return ("from transcription_files f, transcription_folders fol "
+                "where fol.project_id = %(project_id)s "
+                "  and fol.folder_transcription_id = f.folder_transcription_id")
+    return ("from files f, folders fol "
+            "where fol.project_id = %(project_id)s and fol.folder_id = f.folder_id")
 
-    # objects_digitized
+
+def _update_from_files(project_id, transcription, column, expr):
+    """Set projects_stats.<column> to `expr` evaluated over the project's files."""
+    query = (
+        "with data as "
+        f"  (select fol.project_id, {expr} as value {_project_files_scope(transcription)}) "
+        f"UPDATE projects_stats p, data SET p.{column} = data.value "
+        "where p.project_id = data.project_id"
+    )
+    res = query_database_insert(query, {'project_id': project_id})
+    logger.info("project_stats: {}|{}|{}".format(column, project_id, res))
+
+
+def _checked_expression(project_id, expr, name):
+    """expr validated, or None after logging why it was rejected."""
+    try:
+        return assert_safe_sql_expression(expr)
+    except ValueError as err:
+        logger.error("Unsafe %s for project_id=%s: %s", name, project_id, err)
+        return None
+
+
+def recalculate_project_stats(project_id, transcription, status=None):
+    """Recount the project's folders, then roll their totals up into projects_stats.
+
+    Every folder of the project (only those with folders.status = `status`
+    when given) is recounted with recalculate_folder_stats first, so the
+    project totals always come from current folder counts. A folder that
+    fails is logged and reported in the result; the others and the project
+    roll-up still run.
+
+    Creates the project's projects_stats row when it is missing (projects not
+    created through the app have none, and every step here is an UPDATE).
+
+    A stored expression that fails validation skips only the stat it
+    computes: images_taken and the folder roll-up are still updated. The
+    ValueError ('Invalid project_object_query' or 'Invalid other_stat_calc')
+    is raised after the other steps have run.
+
+    Returns one summary dict per folder (recalculate_folder_stats' result, or
+    {'folder_id', 'error'} for a folder that failed).
+    """
+    folders = []
+    for row in folder_service.list_folder_ids_for_project(project_id, transcription, status=status) or []:
+        try:
+            folders.append(recalculate_folder_stats(project_id, row['folder_id'], transcription))
+        except Exception:  # boundary: one bad folder must not stop the project's totals
+            logger.exception("folder_stats: recount failed|{}|{}".format(project_id, row['folder_id']))
+            folders.append({'folder_id': row['folder_id'], 'error': 'recount failed'})
+
+    res = query_database_insert(
+        "INSERT IGNORE INTO projects_stats (project_id) VALUES (%(project_id)s)",
+        {'project_id': project_id},
+    )
+    logger.info("project_stats: ensure_row|{}|{}".format(project_id, res))
+
+    problems = []
+
+    _update_from_files(project_id, transcription, 'images_taken', 'count(f.file_name)')
+
     query_obj = run_query(
         "SELECT project_object_query FROM projects WHERE project_id = %(project_id)s",
         {'project_id': project_id},
     )[0]
-    try:
-        object_expr = assert_safe_sql_expression(query_obj['project_object_query'])
-    except ValueError as err:
-        logger.error(
-            "Unsafe project_object_query for project_id=%s: %s",
-            project_id, err,
-        )
-        raise ValueError('Invalid project_object_query') from err
-    if transcription == 1:
-        query = (
-            "with data as "
-            "  (select fol.project_id, {} as no_objects"
-            "          from transcription_files f, transcription_folders fol "
-            "          where fol.project_id = %(project_id)s "
-            "            and fol.folder_transcription_id = f.folder_transcription_id)"
-            " UPDATE projects_stats p, data SET p.objects_digitized = data.no_objects "
-            "where p.project_id = data.project_id".format(object_expr)
-        )
+    object_expr = _checked_expression(project_id, query_obj['project_object_query'], 'project_object_query')
+    if object_expr is None:
+        problems.append('Invalid project_object_query')
     else:
-        query = (
-            "with data as "
-            "  (select fol.project_id, {} as no_objects"
-            "          from files f, folders fol "
-            "          where fol.project_id = %(project_id)s and fol.folder_id = f.folder_id)"
-            " UPDATE projects_stats p, data SET p.objects_digitized = data.no_objects "
-            "where p.project_id = data.project_id".format(object_expr)
-        )
-    res = query_database_insert(query, {'project_id': project_id})
-    logger.info("project_stats: objects_digitized|{}|{}".format(project_id, res))
+        _update_from_files(project_id, transcription, 'objects_digitized', object_expr)
 
-    # other_stat
     query_stat_other = run_query(
         "SELECT other_stat_calc FROM projects_stats WHERE project_id = %(project_id)s",
         {'project_id': project_id},
     )
-    if query_stat_other[0]['other_stat_calc'] is not None:
-        try:
-            other_expr = assert_safe_sql_expression(query_stat_other[0]['other_stat_calc'])
-        except ValueError as err:
-            logger.error(
-                "Unsafe other_stat_calc for project_id=%s: %s",
-                project_id, err,
-            )
-            raise ValueError('Invalid other_stat_calc') from err
-        if transcription == 1:
-            query = (
-                "with data as "
-                "  (select fol.project_id, {} as no_objects"
-                "          from transcription_files f, transcription_folders fol "
-                "          where fol.project_id = %(project_id)s "
-                "            and fol.folder_transcription_id = f.folder_transcription_id)"
-                " UPDATE projects_stats p, data SET p.other_stat = data.no_objects "
-                "where p.project_id = data.project_id".format(other_expr)
-            )
+    if query_stat_other and query_stat_other[0]['other_stat_calc'] is not None:
+        other_expr = _checked_expression(project_id, query_stat_other[0]['other_stat_calc'], 'other_stat_calc')
+        if other_expr is None:
+            problems.append('Invalid other_stat_calc')
         else:
-            query = (
-                "with data as "
-                "  (select fol.project_id, {} as no_objects"
-                "          from files f, folders fol "
-                "          where fol.project_id = %(project_id)s and fol.folder_id = f.folder_id)"
-                " UPDATE projects_stats p, data SET p.other_stat = data.no_objects "
-                "where p.project_id = data.project_id".format(other_expr)
-            )
-        res = query_database_insert(query, {'project_id': project_id})
-        logger.info("project_stats: other_stat|{}|{}".format(project_id, res))
+            _update_from_files(project_id, transcription, 'other_stat', other_expr)
 
     # Roll up folder file counts into projects_stats
-    if transcription == 1:
-        folders_table = "transcription_folders"
-    else:
-        folders_table = "folders"
+    folders_table = "transcription_folders" if transcription == 1 else "folders"
     query = (
         f"""WITH folders_q AS (
                 SELECT project_id,
@@ -458,3 +446,7 @@ def recalculate_project_stats(project_id, transcription):
     )
     res = query_database_insert(query, {'project_id': project_id})
     logger.info("project_stats: rollup|{}|{}".format(project_id, res))
+
+    if problems:
+        raise ValueError(problems[0])
+    return folders

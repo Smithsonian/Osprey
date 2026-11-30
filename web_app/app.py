@@ -1217,6 +1217,9 @@ def dashboard(project_alias=None, folder_id=None):
         recent_images = []
         for img in recent_images_pool:
             if os.path.exists("static/{}".format(img['preview'])):
+                # The landing page shows these larger than 160px: use the 800px preview when there is one
+                large = img['preview'].replace('/160/', '/800/')
+                img['preview_large'] = large if os.path.exists("static/{}".format(large)) else img['preview']
                 recent_images.append(img)
         random.shuffle(recent_images)
 

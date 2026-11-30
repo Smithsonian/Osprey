@@ -214,15 +214,16 @@ def api_update_project_details(project_alias=None):
                         res = query_database_insert(query, {'folder_id': folder_id})
                         logger.info("query: update|{}|{}|{}|{}|{}".format(query_type, query_property, query, folder_id, res))
                     elif query_property == "stats":
-                        folder_stats_service.recalculate_folder_stats(
-                            project_id, folder_id, transcription,
-                        )
+                        # Recounts every folder of the project (this one included), then the project totals.
                         try:
-                            folder_stats_service.recalculate_project_stats(
+                            folder_results = folder_stats_service.recalculate_project_stats(
                                 project_id, transcription,
                             )
                         except ValueError as err:
                             return jsonify({'error': str(err)}), 400
+                        if any(str(r.get('folder_id')) == str(folder_id) and r.get('error')
+                               for r in folder_results or []):
+                            return jsonify({'error': 'Folder stats recount failed'}), 500
                         logger.info(
                             "query: update|{}|{}|folder_stats|{}".format(
                                 query_type, query_property, folder_id,

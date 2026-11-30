@@ -621,16 +621,34 @@
 
     {% else %}
 
-        {# No folder open: point at the folders that need work (filled by dashboard_folders.js). #}
-        <section class="card border-0 shadow-sm mb-3 dashboard-attention-summary"
+        {# No folder open: recent images lead the page. #}
+        {% if recent_images|length > 10 %}
+        <section class="card border-0 shadow-sm mb-3" aria-labelledby="dashboard-recent-heading">
+            <div class="card-header bg-white">
+                <h2 class="h5 mb-0" id="dashboard-recent-heading">Recent images</h2>
+            </div>
+            <div class="card-body">
+                <div class="dashboard-recent-images dashboard-recent-images-lg">
+                    {% for img in recent_images %}
+                        <a href="{{ url_for('files.file', file_id=img.file_id) }}"
+                           aria-label="Open file {{ img.file_name or img.file_id }}">
+                          <img src="{{ url_for('static', filename=img.preview_large or img.preview) }}" alt="" loading="lazy" height="220">
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        {# One line of counts for the folders that need work (filled by dashboard_folders.js);
+           each count filters the folder list. #}
+        <section class="dashboard-attention-summary mb-2"
                  id="dashboard-attention-summary"
                  aria-labelledby="dashboard-attention-heading">
-            <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <h2 class="h5 mb-0" id="dashboard-attention-heading">Folders needing attention</h2>
-                <span class="small text-muted" id="dashboard-attention-subtitle"></span>
-            </div>
-            <div class="card-body" id="dashboard-attention-body" aria-live="polite">
-                <p class="text-muted mb-0">
+            <h2 class="h6 mb-0" id="dashboard-attention-heading">Folders needing attention</h2>
+            <span class="small text-muted" id="dashboard-attention-subtitle"></span>
+            <div id="dashboard-attention-body" aria-live="polite">
+                <p class="text-muted small mb-0">
                     <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
                     Loading folders…
                 </p>
@@ -640,24 +658,6 @@
         <p class="small text-muted">
             To open any folder, pick it from the folder list<span class="d-none d-lg-inline"> on the left</span><span class="d-lg-none"> above</span>.
         </p>
-
-        {% if recent_images|length > 10 %}
-        <section class="card border-0 shadow-sm mb-3" aria-labelledby="dashboard-recent-heading">
-            <div class="card-header bg-white">
-                <h2 class="h6 mb-0" id="dashboard-recent-heading">Recent images</h2>
-            </div>
-            <div class="card-body py-2">
-                <div class="dashboard-recent-images">
-                    {% for img in recent_images %}
-                        <a href="{{ url_for('files.file', file_id=img.file_id) }}"
-                           aria-label="Open file {{ img.file_name or img.file_id }}">
-                          <img src="{{ url_for('static', filename=img.preview) }}" alt="" loading="lazy" height="120">
-                        </a>
-                    {% endfor %}
-                </div>
-            </div>
-        </section>
-        {% endif %}
 
     {% endif %}
 
