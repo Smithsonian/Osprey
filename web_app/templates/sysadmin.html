@@ -19,6 +19,43 @@
     </a>
   </div>
 
+  {# Project updates: Ongoing projects whose projects_stats has not changed within the limit #}
+  {% if status.stale_projects is defined %}
+  <div class="card border-0 shadow-sm mb-4" id="project-updates">
+    <div class="card-header osprey-card-header py-2"><h2 class="h6 mb-0 text-white">Project updates</h2></div>
+    <div class="card-body">
+      {% set sec = status.stale_projects %}
+      {% if not sec.ok %}{{ section_error(sec) }}
+      {% elif not sec.data.projects %}
+        <p class="mb-2 text-success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+          All {{ sec.data.watched }} watched projects updated within their limit.</p>
+      {% else %}
+        <div class="alert alert-danger mb-3" role="alert">
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+          {{ sec.data.projects|length }} of {{ sec.data.watched }} watched projects have had no updates within their limit. Check that <code>osprey_worker</code> is running for them.
+        </div>
+        <table class="table table-sm mb-2">
+          <thead><tr><th scope="col">Project</th><th scope="col">Title</th><th scope="col">Last update</th><th scope="col">Hours since</th><th scope="col">Limit (h)</th></tr></thead>
+          <tbody>
+            {% for row in sec.data.projects %}
+            <tr class="table-danger">
+              <td>{% if row.project_alias %}<a href="{{ url_for('dashboard', project_alias=row.project_alias) }}">{{ row.project_alias }}</a>{% else %}{{ row.project_id }}{% endif %}</td>
+              <td>{{ row.project_title or '' }}</td>
+              <td>{{ row.last_update or 'never' }}</td>
+              <td>{{ row.hours_since if row.hours_since is not none else '—' }}</td>
+              <td>{{ row.limit_hours }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+      {% if sec.ok %}
+      <p class="small text-muted mb-0">Watches Ongoing projects by the last change to <code>projects_stats</code>. Default limit: {{ sec.data.default_hours }} h (<code>project_stale_hours</code> in settings). Per project: a <code>projects_settings</code> row <code>{{ sec.data.setting }}</code> with the hours, or 0 to turn it off.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
   {# Application #}
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-header osprey-card-header py-2"><h2 class="h6 mb-0 text-white">Application</h2></div>

@@ -273,7 +273,7 @@ who can open it.
 
 | Page | Shows | Source |
 |---|---|---|
-| Status | app/package versions, DB round-trip, cache size, nightly report status, last ERROR/CRITICAL log lines | `osprey/services/system_status.py` |
+| Status | Ongoing projects with no updates within their limit (a red count also shows on the Status tab), app/package versions, DB round-trip, cache size, nightly report status, last ERROR/CRITICAL log lines | `osprey/services/system_status.py`, `osprey/services/project_staleness.py` |
 | Schema & tables | whether each hand-applied `db/*.sql` is in place; nightly per-project stats (e.g. `files_exif` rows); size and estimated rows per table | `information_schema`, `sysadmin_stats` |
 | Users | every user and their flags, and projects per user (`users.pass` is never read); **Set inactive** button with a confirmation modal | `users`, `qc_projects` |
 | Projects | users and `projects_settings` per project; transcription profile settings and terms | `projects`, `qc_projects`, `projects_settings`, `transcription_profile_*` |
@@ -296,6 +296,13 @@ same way.
   on the next `materialize_reports.py` pass, not immediately.
 - **Clear cache** (Status page): empties the shared `FileSystemCache`
   directory for every process. Dashboards are slower until it refills.
+
+- **Project updates** (Status page): an Ongoing project is flagged when its
+  `projects_stats.updated_at` is older than `project_stale_hours` (default
+  72) — usually a sign `osprey_worker` stopped for it. Per project, add a
+  `projects_settings` row `stale_alert_hours` with the hours, or `0` to turn
+  it off (useful for projects with no deliveries for a while). Only
+  sysadmins see it.
 
 Notes:
 

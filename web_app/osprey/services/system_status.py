@@ -15,6 +15,7 @@ import settings
 from cache import cache
 from logger import api_logger, app_log_handler, logger
 from osprey import db
+from osprey.services import project_staleness
 from osprey.version import __version__ as site_ver
 
 # How much of the end of each log file to scan for errors. Bounded so a large
@@ -141,6 +142,7 @@ def log_info():
 
 def collect():
     return {
+        'stale_projects': section('stale_projects', project_staleness.stale_projects),
         'app': section('app', app_info),
         'db': section('db', db_info),
         'cache': section('cache', cache_info),

@@ -34,6 +34,7 @@ import settings
 from cache import cache
 from logger import logger
 from osprey.services import files as files_service
+from osprey.services import project_staleness
 from osprey.services import project_custom_data as custom_data
 from osprey.services import qc as qc_service
 from osprey.services import report_materializations as materializations
@@ -95,8 +96,18 @@ def sysadmin_required(view):
     return wrapped
 
 
+def _stale_count():
+    """Stale-project count for the Status badge; 0 if it cannot be read."""
+    try:
+        return project_staleness.stale_count()
+    except Exception:  # boundary: the badge must never break a sysadmin page
+        logger.exception("sysadmin: stale project count failed")
+        return 0
+
+
 def _render(template, **context):
-    return render_template(template, username=current_user.name, nav=NAV, **context)
+    return render_template(template, username=current_user.name, nav=NAV,
+                           stale_count=_stale_count(), **context)
 
 
 @sysadmin_bp.route('/', methods=['GET'], provide_automatic_options=False)

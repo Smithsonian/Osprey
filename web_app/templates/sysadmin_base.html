@@ -22,6 +22,9 @@
     <a class="dashboard-fact-chip dashboard-fact-chip-link{% if request.endpoint == endpoint %} fw-bold{% endif %}"
        href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>
       <i class="fa-solid {{ icon }}" aria-hidden="true"></i> {{ label }}
+      {% if endpoint == 'sysadmin.index' and stale_count %}
+      <span class="badge bg-danger ms-1" title="Ongoing projects with no recent updates">{{ stale_count }}<span class="visually-hidden"> projects with no recent updates</span></span>
+      {% endif %}
     </a>
     {% endfor %}
   </nav>
