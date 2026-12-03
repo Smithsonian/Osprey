@@ -187,6 +187,10 @@ def api_update_project_details(project_alias=None):
                         logger.info("query: update|{}|{}|{}|{}|{}".format(query_type, query_property, query, folder_id, res))
                         clear_badges = run_query(f"DELETE FROM folders_badges WHERE {fid} = %(folder_id)s and badge_type = 'folder_error'",
                             {'folder_id': folder_id})
+                        # The worker stops checking a folder once it reports an error,
+                        # so the folder is no longer under verification.
+                        clear_badges = run_query(f"DELETE FROM folders_badges WHERE {fid} = %(folder_id)s and badge_type = 'verification'",
+                            {'folder_id': folder_id})
                         query = (f"INSERT INTO folders_badges ({fid}, badge_type, badge_css, badge_text, updated_at) VALUES (%(folder_id)s, 'folder_error', 'bg-danger', %(msg)s, CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE badge_text = %(msg)s, badge_css = 'bg-danger', updated_at = CURRENT_TIMESTAMP")
                         res = query_database_insert(query, {'folder_id': folder_id, 'msg': query_value})
                         logger.info("query: update|{}|{}|{}|{}|{}".format(query_type, query_property, query, folder_id, res))

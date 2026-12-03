@@ -4,6 +4,8 @@ import logging
 import os
 from uuid import UUID
 
+import requests
+
 import settings
 from osprey.db import run_query
 
@@ -118,6 +120,24 @@ def _iiif_manifest_id(folder_id, file_name, transcription=False):
     return f"{prefix}__{file_name}"
 
 
+def _iiif_url_is_remote(iiif_base):
+    """True when iiif_url points at another host (absolute or scheme-relative URL)."""
+    return iiif_base.lower().startswith(('http://', 'https://', '//'))
+
+
+def _iiif_info_available(info_url):
+    """True when the IIIF server answers info_url with 200 and a JSON object."""
+    if info_url.startswith('//'):
+        info_url = 'https:' + info_url
+    timeout = getattr(settings, 'iiif_check_timeout', 5)
+    try:
+        resp = requests.get(info_url, timeout=timeout)
+        return resp.status_code == 200 and isinstance(resp.json(), dict)
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("IIIF info.json check failed for %s: %s", info_url, exc)
+        return False
+
+
 def _dzi_available(preview_base, file_id):
     """Return True if a DZI manifest exists for this file."""
     return os.path.isfile(f"static/{preview_base}/{file_id}.dzi")
@@ -138,19 +158,28 @@ def resolve_image_viewer(folder_id, file_id, file_name, *, transcription=False):
         zoom_filename = f"../../static/{preview_base}/{file_id}.dzi"
 
     if settings.iiif_enabled:
+        # settings.py files that predate iiif_url keep the old default
+        iiif_base = (getattr(settings, 'iiif_url', '') or '/iiif/3').rstrip('/')
         iiif_dir = _iiif_disk_dir(folder_id, transcription)
-        jpg_path = f"{settings.iiif_path}/{iiif_dir}/{file_name}.jpg"
-        iiif_found = os.path.isfile(jpg_path)
-        logger.info(
-            "IIIF lookup for file_id=%s: jpg_path=%s found=%s",
-            file_id, jpg_path, iiif_found,
-        )
+        manifest_id = _iiif_manifest_id(folder_id, file_name, transcription)
+        info_url = f"{iiif_base}/{manifest_id}/info.json"
+        if _iiif_url_is_remote(iiif_base) and not getattr(settings, 'iiif_check_path', True):
+            # Remote IIIF server whose images are not mounted locally: ask it.
+            iiif_found = _iiif_info_available(info_url)
+            logger.info(
+                "IIIF lookup for file_id=%s: info_url=%s found=%s",
+                file_id, info_url, iiif_found,
+            )
+        else:
+            jpg_path = f"{settings.iiif_path}/{iiif_dir}/{file_name}.jpg"
+            iiif_found = os.path.isfile(jpg_path)
+            logger.info(
+                "IIIF lookup for file_id=%s: jpg_path=%s found=%s",
+                file_id, jpg_path, iiif_found,
+            )
         if iiif_found:
             zoom_exists = 2
-            manifest_id = _iiif_manifest_id(folder_id, file_name, transcription)
-            # settings.py files that predate iiif_url keep the old default
-            iiif_base = (getattr(settings, 'iiif_url', '') or '/iiif/3').rstrip('/')
-            iiif_image = f"{iiif_base}/{manifest_id}/info.json"
+            iiif_image = info_url
     else:
         logger.info("IIIF lookup for file_id=%s: skipped (iiif_enabled=False)", file_id)
 
