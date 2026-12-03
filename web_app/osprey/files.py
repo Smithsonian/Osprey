@@ -2,9 +2,11 @@
 
 import logging
 import os
+from urllib.parse import quote
 from uuid import UUID
 
 import requests
+from flask import url_for
 
 import settings
 from osprey.db import run_query
@@ -42,8 +44,40 @@ def _preview_base_path(folder_id, file_id, transcription=False):
     return f"image_previews/folder{folder_id}"
 
 
+_PREVIEWS_PREFIX = "image_previews/"
+
+
+def previews_remote():
+    """True when settings.previews_url points the image_previews folder at another host."""
+    return bool(getattr(settings, 'previews_url', ''))
+
+
+def preview_src(path):
+    """Browser URL for a static-relative preview path.
+
+    image_previews/... paths go to settings.previews_url when it is set; the
+    file name is URL-quoted since full-size JPGs are named after the original
+    file. Anything else (na_*.png placeholders, or every path when
+    previews_url is empty) is served from this app's static folder.
+    """
+    if previews_remote() and path and path.startswith(_PREVIEWS_PREFIX):
+        rel = path[len(_PREVIEWS_PREFIX):]
+        head, _, name = rel.rpartition('/')
+        rel = f"{head}/{quote(name)}" if head else quote(name)
+        return f"{settings.previews_url.rstrip('/')}/{rel}"
+    return url_for('static', filename=path)
+
+
 def static_preview_path(folder_id, file_id, size="160", transcription=False):
-    """Return a static/ relative path for a sized preview, or na_{size}.png fallback."""
+    """Return a static/ relative path for a sized preview, or na_{size}.png fallback.
+
+    With a remote previews_url the file can't be checked here: the path is
+    returned as-is (the page falls back to a placeholder if it 404s). The
+    worker only writes 160 and 800 px previews, so other sizes use the 800.
+    """
+    if previews_remote():
+        remote_size = "160" if str(size) == "160" else "800"
+        return f"{_preview_base_path(folder_id, file_id, transcription)}/{remote_size}/{file_id}.jpg"
     path = f"{_preview_base_path(folder_id, file_id, transcription)}/{size}/{file_id}.jpg"
     if os.path.isfile(f"static/{path}"):
         return path
@@ -55,6 +89,8 @@ def static_preview_path(folder_id, file_id, size="160", transcription=False):
 def resolve_static_preview_fallback(folder_id, file_id, transcription=False):
     """Prefer 800px, then 160px; return relative static path or None if neither exists."""
     base = _preview_base_path(folder_id, file_id, transcription)
+    if previews_remote():
+        return f"{base}/800/{file_id}.jpg"
     for size in ("800", "160"):
         path = f"{base}/{size}/{file_id}.jpg"
         if os.path.isfile(f"static/{path}"):
@@ -62,9 +98,19 @@ def resolve_static_preview_fallback(folder_id, file_id, transcription=False):
     return None
 
 
-def static_fullsize_path(folder_id, file_id, transcription=False):
+def _remote_fullsize_path(base, file_id, file_name):
+    """Full-size JPG on the remote previews host: named after the file, like Cantaloupe's source."""
+    if file_name:
+        return f"{base}/{file_name}.jpg"
+    logger.warning("No file_name for remote full-size preview of file_id=%s; using %s.jpg", file_id, file_id)
+    return f"{base}/{file_id}.jpg"
+
+
+def static_fullsize_path(folder_id, file_id, transcription=False, file_name=None):
     """Return the best available static path for a full-size JPG preview."""
     base = _preview_base_path(folder_id, file_id, transcription)
+    if previews_remote():
+        return _remote_fullsize_path(base, file_id, file_name)
     for candidate in (
         f"{base}/{file_id}.jpg",
         f"{base}/600/{file_id}.jpg",
@@ -75,13 +121,17 @@ def static_fullsize_path(folder_id, file_id, transcription=False):
     return static_preview_path(folder_id, file_id, size="600", transcription=transcription)
 
 
-def sysadmin_download_paths(folder_id, file_id, transcription=False):
+def sysadmin_download_paths(folder_id, file_id, transcription=False, file_name=None):
     """Return {'800': path|None, 'full': path|None} for files that exist on disk.
 
     Unlike static_fullsize_path, there is no fallback to smaller sizes or
-    na_*.png placeholders: a missing file yields None.
+    na_*.png placeholders: a missing file yields None. With a remote
+    previews_url both paths are returned unchecked.
     """
     base = _preview_base_path(folder_id, file_id, transcription)
+    if previews_remote():
+        return {'800': f"{base}/800/{file_id}.jpg",
+                'full': _remote_fullsize_path(base, file_id, file_name)}
     out = {}
     for key, path in (('800', f"{base}/800/{file_id}.jpg"), ('full', f"{base}/{file_id}.jpg")):
         out[key] = path if os.path.isfile(f"static/{path}") else None
@@ -101,7 +151,7 @@ def attach_preview_paths(file_details, file_id, transcription=False):
         folder_id, file_id, size="600", transcription=transcription
     )
     file_details['fullsize_img_path'] = static_fullsize_path(
-        folder_id, file_id, transcription=transcription
+        folder_id, file_id, transcription=transcription, file_name=file_details.get('file_name')
     )
     file_details['preview_fallback_path'] = resolve_static_preview_fallback(
         folder_id, file_id, transcription=transcription

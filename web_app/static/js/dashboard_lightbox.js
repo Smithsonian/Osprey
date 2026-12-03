@@ -74,7 +74,9 @@
         return '<a class="dashboard-lightbox-card' + (status === 'failed' ? ' is-failed' : '') + '" ' +
             'href="' + detailPath + '" title="Details of the file ' + escapeHtml(file.file_name) + '">' +
             '<span class="dashboard-lightbox-thumb">' +
+                // Remote previews (settings.previews_url) can 404: show the placeholder instead
                 '<img src="' + previewSrc(file, transcription, appRoot, folderId) + '" alt="" ' +
+                'onerror="this.onerror=null;this.src=\'' + escapeHtml(appRoot) + '/static/missing_image.svg\'" ' +
                 'width="160" height="160" loading="lazy" decoding="async">' +
             '</span>' +
             '<span class="dashboard-lightbox-name">' + escapeHtml(file.file_name) + '</span>' +

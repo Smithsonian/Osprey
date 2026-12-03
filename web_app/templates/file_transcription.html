@@ -89,7 +89,7 @@
                 </div>
                 <div class="card-body">
                     {% if kiosk %}
-                        <img src="{{ url_for('static', filename=file_details.preview_img_path_600) }}"
+                        <img onerror="this.onerror=null;this.src='{{ url_for('static', filename='missing_image.svg') }}'" src="{{ preview_src(file_details.preview_img_path_600) }}"
                              alt="Preview image of {{ file_details.file_name }}"
                              class="file-preview-image">
                     {% elif zoom_exists > 0 %}
@@ -113,7 +113,7 @@
                             {% endif %}
                         </div>
                     {% else %}
-                        <img src="{{ url_for('static', filename=file_details.preview_img_path_600) }}"
+                        <img onerror="this.onerror=null;this.src='{{ url_for('static', filename='missing_image.svg') }}'" src="{{ preview_src(file_details.preview_img_path_600) }}"
                              alt="Preview image of {{ file_details.file_name }}"
                              class="file-preview-image">
                     {% endif %}

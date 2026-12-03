@@ -118,7 +118,7 @@
 
                         {% if kiosk  %}
 
-                            <img src="{% if file_details.preview_image_ext == None %}{{ url_for('static', filename=file_details.preview_img_path_600) }}{% else %}{{ file_details.preview_image_ext }}&max=600{% endif %}" alt="Preview image of {{ file_details.file_name }}" class="file-preview-image">
+                            <img onerror="this.onerror=null;this.src='{{ url_for('static', filename='missing_image.svg') }}'" src="{% if file_details.preview_image_ext == None %}{{ preview_src(file_details.preview_img_path_600) }}{% else %}{{ file_details.preview_image_ext }}&max=600{% endif %}" alt="Preview image of {{ file_details.file_name }}" class="file-preview-image">
 
                         {% else %}
 
@@ -133,7 +133,7 @@
                                 {% if file_details.preview_image_ext == None %}
 
                                     {% if file_details.preview_fallback_path %}
-                                        <img src="{{ url_for('static', filename=file_details.preview_fallback_path) }}"
+                                        <img onerror="this.onerror=null;this.src='{{ url_for('static', filename='missing_image.svg') }}'" src="{{ preview_src(file_details.preview_fallback_path) }}"
                                              alt="Preview image of {{ file_details.file_name }}"
                                              class="file-preview-image">
                                     {% else %}
@@ -167,13 +167,13 @@
                         {% if download_paths and (download_paths['800'] or download_paths['full']) %}
                             <div class="file-sysadmin-downloads d-flex flex-wrap gap-2 mt-3" role="group" aria-label="Download image (sysadmin)">
                                 {% if download_paths['800'] %}
-                                    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('static', filename=download_paths['800']) }}"
+                                    <a class="btn btn-outline-secondary btn-sm" href="{{ preview_src(download_paths['800']) }}"
                                        download="{{ file_details.file_name }}_800.jpg">
                                         <i class="fa-solid fa-download" aria-hidden="true"></i> Download 800px
                                     </a>
                                 {% endif %}
                                 {% if download_paths['full'] %}
-                                    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('static', filename=download_paths['full']) }}"
+                                    <a class="btn btn-outline-secondary btn-sm" href="{{ preview_src(download_paths['full']) }}"
                                        download="{{ file_details.file_name }}.jpg">
                                         <i class="fa-solid fa-download" aria-hidden="true"></i> Download full size
                                     </a>
@@ -289,7 +289,7 @@
                       <div class="alert alert-warning py-2 px-3 mb-0 mt-2 small" role="alert">
                         <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                         This image may include sensitive contents.
-                        <a href="{{ url_for('static', filename=file_details.fullsize_img_path) }}"
+                        <a href="{{ preview_src(file_details.fullsize_img_path) }}"
                            title="Open uncensored version of this image">View uncensored image</a>
                         {% if sensitive_info != "" and sensitive_info != None %}
                           <br><span class="text-muted">Staff notes:</span> {{ sensitive_info }}
@@ -386,7 +386,7 @@
                       <div class="alert alert-warning py-2 px-3 mb-0 mt-2 small" role="alert">
                         <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                         This image may include sensitive contents.
-                        <a href="{{ url_for('static', filename=file_details.fullsize_img_path) }}"
+                        <a href="{{ preview_src(file_details.fullsize_img_path) }}"
                            title="Open uncensored version of this image">View uncensored image</a>
                         {% if sensitive_info != "" and sensitive_info != None %}
                           <br><span class="text-muted">Staff notes:</span> {{ sensitive_info }}

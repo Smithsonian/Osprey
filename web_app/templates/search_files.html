@@ -98,7 +98,7 @@
                                             </svg>
                                         </div>
                                         {% else %}
-                                        <img src="{% if file.preview_image_ext %}{{ file.preview_image_ext }}&max=160{% else %}{{ url_for('static', filename=file.preview_img_path) }}{% endif %}"
+                                        <img onerror="this.onerror=null;this.src='{{ url_for('static', filename='missing_image.svg') }}'" src="{% if file.preview_image_ext %}{{ file.preview_image_ext }}&max=160{% else %}{{ preview_src(file.preview_img_path) }}{% endif %}"
                                              alt="Preview of {{ file.file_name }}"
                                              class="img-thumbnail search-files-preview">
                                         {% endif %}
@@ -125,7 +125,7 @@
                                             </svg>
                                         </div>
                                         {% else %}
-                                        <img src="{% if file.preview_image_ext %}{{ file.preview_image_ext }}&max=160{% else %}{{ url_for('static', filename=file.preview_img_path) }}{% endif %}"
+                                        <img onerror="this.onerror=null;this.src='{{ url_for('static', filename='missing_image.svg') }}'" src="{% if file.preview_image_ext %}{{ file.preview_image_ext }}&max=160{% else %}{{ preview_src(file.preview_img_path) }}{% endif %}"
                                              alt="Preview of {{ file.file_name }}"
                                              class="img-thumbnail search-files-preview">
                                         {% endif %}

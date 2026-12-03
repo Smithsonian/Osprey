@@ -632,7 +632,7 @@
                     {% for img in recent_images %}
                         <a href="{{ url_for('files.file', file_id=img.file_id) }}"
                            aria-label="Open file {{ img.file_name or img.file_id }}">
-                          <img src="{{ url_for('static', filename=img.preview_large or img.preview) }}" alt="" loading="lazy" height="220">
+                          <img onerror="this.onerror=null;this.src='{{ url_for('static', filename='missing_image.svg') }}'" src="{{ preview_src(img.preview_large or img.preview) }}" alt="" loading="lazy" height="220">
                         </a>
                     {% endfor %}
                 </div>

@@ -10,7 +10,7 @@ from flask_login import login_required
 
 import settings
 from logger import logger
-from osprey.files import (attach_preview_paths, check_file_id, resolve_image_viewer, static_preview_path,
+from osprey.files import (attach_preview_paths, check_file_id, preview_src, resolve_image_viewer, static_preview_path,
                           sysadmin_download_paths)
 from osprey.services import file_search as file_search_service
 from osprey.services import files as files_service
@@ -95,7 +95,8 @@ def file(file_id=None):
     transcription_text = ""
 
     if sysadmin_allowed():
-        download_paths = sysadmin_download_paths(file_details['folder_id'], file_id)
+        download_paths = sysadmin_download_paths(file_details['folder_id'], file_id,
+                                                file_name=file_details['file_name'])
     else:
         download_paths = None
 
@@ -207,7 +208,7 @@ def preview_image(folder_id=None, file_id=None):
     path = static_preview_path(folder_id, file_id, size="160", transcription=transcription)
     if path == "na_160.png":
         return redirect(url_for('static', filename='missing_image.svg'))
-    return redirect(url_for('static', filename=path))
+    return redirect(preview_src(path))
 
 
 @files_bp.route('/dashboard/<project_alias>/search_files', methods=['GET'], provide_automatic_options=False)

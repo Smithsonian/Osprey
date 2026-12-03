@@ -31,7 +31,8 @@ from auth_service import AuthBaseUser, get_auth_service
 # MySQL — shared connection pool
 from osprey import audit
 from osprey.db import DatabasePoolError, init_db, query_database_insert, run_query
-from osprey.files import attach_preview_paths, resolve_image_viewer, static_fullsize_path, static_preview_path
+from osprey.files import (previews_remote, attach_preview_paths, preview_src, resolve_image_viewer,
+                          static_fullsize_path, static_preview_path)
 from osprey.services import reports as report_service
 from osprey.services import qc as qc_service
 from osprey.services import program_trends
@@ -107,6 +108,7 @@ csrf.exempt(api_bp)
 # Ensure templates can always call csrf_token() (Flask-WTF context processor
 # is not always available depending on version / init order).
 app.jinja_env.globals['csrf_token'] = generate_csrf
+app.jinja_env.globals['preview_src'] = preview_src
 # qc_method / QC_METHODS for partials/_qc_method_badge.html
 app.jinja_env.globals['qc_method'] = qc_service.qc_method
 app.jinja_env.globals['qc_methods'] = qc_service.QC_METHODS
@@ -1215,8 +1217,13 @@ def dashboard(project_alias=None, folder_id=None):
             else:
                 recent_images_pool = run_query("SELECT file_id, file_name, CONCAT('image_previews/folder', folder_id, '/160/', file_id, '.jpg') as preview FROM files WHERE {} folder_id IN (SELECT folder_id FROM folders WHERE project_id = %(project_id)s and status = 0 and previews = 0) ORDER BY file_id DESC limit 100".format(preview_filter), {'project_id': project_info['project_id']})
         recent_images = []
+        remote_previews = previews_remote()
         for img in recent_images_pool:
-            if os.path.exists("static/{}".format(img['preview'])):
+            if remote_previews:
+                # Remote previews can't be checked here; a missing one falls back in the browser
+                img['preview_large'] = img['preview'].replace('/160/', '/800/')
+                recent_images.append(img)
+            elif os.path.exists("static/{}".format(img['preview'])):
                 # The landing page shows these larger than 160px: use the 800px preview when there is one
                 large = img['preview'].replace('/160/', '/800/')
                 img['preview_large'] = large if os.path.exists("static/{}".format(large)) else img['preview']
@@ -2538,7 +2545,7 @@ def qc_process(folder_id):
 
                 file_details['preview_img_path'] = static_preview_path(file_details['folder_id'], file_qc['file_id'], size="160", transcription=(transcription == 1))
                 file_details['preview_img_path_600'] = static_preview_path(file_details['folder_id'], file_qc['file_id'], size="600", transcription=(transcription == 1))
-                file_details['fullsize_img_path'] = static_fullsize_path(file_details['folder_id'], file_qc['file_id'], transcription=(transcription == 1))
+                file_details['fullsize_img_path'] = static_fullsize_path(file_details['folder_id'], file_qc['file_id'], transcription=(transcription == 1), file_name=file_details['file_name'])
 
                 return render_template("qc_file.html",
                                         zoom_exists=zoom_exists, zoom_filename=zoom_filename,
