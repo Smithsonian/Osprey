@@ -12,6 +12,9 @@
     var dataTableInstance = null;
     var collapseBound = false;
     var lastPayloadKey = null;
+    // Folder whose default open/collapsed state was applied; later refreshes
+    // leave the accordion as the user set it.
+    var defaultStateFolderId = null;
 
     function escapeHtml(text) {
         return String(text)
@@ -125,6 +128,50 @@
         });
     }
 
+    function setAccordionOpen(open) {
+        var panelEl = document.getElementById('qc_accordion_panel');
+        var button = document.querySelector('#qc_accordion_heading .accordion-button');
+        if (!panelEl || !button) {
+            return;
+        }
+        // Set directly (no Bootstrap transition) so the table does not animate open.
+        panelEl.classList.toggle('show', open);
+        button.classList.toggle('collapsed', !open);
+        button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open && dataTableInstance) {
+            dataTableInstance.columns.adjust().draw(false);
+        }
+    }
+
+    // Visual QC opens by default (like the files table) unless the folder
+    // also has transcription QC; then both stay collapsed. The transcription
+    // panel reports whether it has QC in data-has-transcription-qc.
+    function applyDefaultOpenState() {
+        var panel = document.getElementById('dashboard-qc-panel');
+        if (!panel || !dataTableInstance) {
+            return;
+        }
+        var folderId = panel.getAttribute('data-folder-id');
+        if (defaultStateFolderId === folderId) {
+            return;
+        }
+        var transcriptionPanel = document.getElementById('dashboard-transcription-qc-panel');
+        var open;
+        if (!transcriptionPanel) {
+            open = true;
+        } else {
+            var state = transcriptionPanel.getAttribute('data-has-transcription-qc');
+            if (state !== '0' && state !== '1') {
+                return; // Not loaded yet; the transcription panel's event retries.
+            }
+            open = state === '0';
+        }
+        defaultStateFolderId = folderId;
+        setAccordionOpen(open);
+    }
+
+    document.addEventListener('osprey:transcription-qc-state', applyDefaultOpenState);
+
     function showLoading() {
         document.getElementById('dashboard-qc-loading').classList.remove('d-none');
         document.getElementById('dashboard-qc-content').classList.add('d-none');
@@ -192,6 +239,7 @@
 
         bindAccordionAdjust();
         document.getElementById('dashboard-qc-content').classList.remove('d-none');
+        applyDefaultOpenState();
     }
 
     function loadFromUrl(url, panel, silent) {
@@ -248,6 +296,7 @@
         panel.setAttribute('data-qc-url', url);
         panel.setAttribute('data-folder-id', String(folderId));
         lastPayloadKey = null;
+        defaultStateFolderId = null;
         return loadFromUrl(url, panel);
     }
 
