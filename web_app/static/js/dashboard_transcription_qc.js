@@ -193,6 +193,13 @@
         });
     }
 
+    // Tells dashboard_qc.js whether this folder has transcription QC, which
+    // decides if the Visual Image QC table starts open.
+    function reportState(panel, hasQc) {
+        panel.setAttribute('data-has-transcription-qc', hasQc ? '1' : '0');
+        document.dispatchEvent(new CustomEvent('osprey:transcription-qc-state'));
+    }
+
     function showLoading() {
         document.getElementById('dashboard-transcription-qc-loading').classList.remove('d-none');
         document.getElementById('dashboard-transcription-qc-content').classList.add('d-none');
@@ -225,6 +232,7 @@
 
         if (!data.qc_checked || !(data.sources || []).length) {
             contentEl.classList.add('d-none');
+            reportState(panel, false);
             return;
         }
 
@@ -237,6 +245,7 @@
         initializeTables(data.sources);
         bindAccordionAdjust();
         contentEl.classList.remove('d-none');
+        reportState(panel, true);
     }
 
     function loadFromUrl(url, panel, silent) {
@@ -292,6 +301,7 @@
         var url = urlBase + encodeURIComponent(folderId) + '/transcription_qc';
         panel.setAttribute('data-qc-url', url);
         panel.setAttribute('data-folder-id', String(folderId));
+        panel.removeAttribute('data-has-transcription-qc');
         lastPayloadKey = null;
         return loadFromUrl(url, panel);
     }
