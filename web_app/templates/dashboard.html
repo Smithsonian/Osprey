@@ -446,20 +446,6 @@
 
         <section data-tab-pane="filechecks" aria-label="File checks"{% if tab != "filechecks" %} hidden{% endif %}>
 
-                {% if transcription == 1 %}
-{# Field fill rates from the nightly transcription profile; filled by dashboard_transcription_fill.js #}
-<div id="dashboard-transcription-fill-panel"
-     class="d-none"
-     data-fill-url="{{ url_for('api.api_get_folder_transcription_fill', folder_id=folder_id) }}"
-     data-api-path="{{ request.script_root }}/api/folders/"
-     data-folder-id="{{ folder_id }}"
-     data-report-url="{{ url_for('reports.data_reports', project_alias=project_alias, report_id='transcription_profile') }}">
-    {# Same block/accordion styling as the QC panels (QC Results tab); items are built per source in JS. #}
-    <div class="alert alert-secondary dashboard-qc-block py-2">
-        <div class="accordion" id="transcription_fill_accordion"></div>
-    </div>
-</div>
-                {% endif %}
 <div id="dashboard-files-panel"
      class="card dashboard-files-card border-dark mb-3 mt-0"
      data-files-url="{{ url_for('api.api_get_folder_files', folder_id=folder_id) }}"
@@ -692,7 +678,6 @@
 <script src="{{ url_for('static', filename='js/dashboard_files.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard_qc.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard_transcription_qc.js') }}"></script>
-<script src="{{ url_for('static', filename='js/dashboard_transcription_fill.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard_lightbox.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard_postprocessing.js') }}"></script>
 
