@@ -360,8 +360,7 @@
         ['dashboard-qc-panel', 'OspreyDashboardQc'],
         ['dashboard-lightbox-panel', 'OspreyDashboardLightbox'],
         ['dashboard-postprod-panel', 'OspreyDashboardPostprocessing'],
-        ['dashboard-transcription-qc-panel', 'OspreyDashboardTranscriptionQc'],
-        ['dashboard-transcription-fill-panel', 'OspreyDashboardTranscriptionFill']
+        ['dashboard-transcription-qc-panel', 'OspreyDashboardTranscriptionQc']
     ];
 
     function paneFor(tab) {
