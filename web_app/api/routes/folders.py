@@ -31,7 +31,18 @@ def api_get_folder_qc(folder_id=None):
     return jsonify(payload)
 
 
-@api_bp.route('/folders/<folder_id>/transcription_qc', methods=['POST', 'GET'], strict_slashes=False, provide_automatic_options=False)
+@api_bp.route('/folders/<folder_id>/qc_available', methods=['GET'], strict_slashes=False, provide_automatic_options=False)
+def api_get_folder_qc_available(folder_id=None):
+    """Whether the folder has any visual or transcription QC results (drives the dashboard QC Results tab)."""
+    payload, status, message = folder_service.get_folder_qc_available_payload(folder_id)
+    if payload is None:
+        if status == 400:
+            return jsonify({'error': message or 'folder_id value not valid'}), 400
+        return jsonify({'error': message or 'Folder not found'}), 404
+    return jsonify(payload)
+
+
+@api_bp.route('/folders/<folder_id>/transcription_qc',methods=['POST', 'GET'], strict_slashes=False, provide_automatic_options=False)
 def api_get_folder_transcription_qc(folder_id=None):
     """Get folder transcription-QC sampling summaries by source."""
     payload, status, message = folder_service.get_folder_transcription_qc_payload(folder_id)

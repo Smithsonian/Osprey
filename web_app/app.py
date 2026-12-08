@@ -35,6 +35,7 @@ from osprey.files import (previews_remote, attach_preview_paths, preview_src, re
                           static_fullsize_path, static_preview_path)
 from osprey.services import reports as report_service
 from osprey.services import qc as qc_service
+from osprey.services import folder_details as folder_details_service
 from osprey.services import program_trends
 from osprey.services import homepage as homepage_service
 from osprey.services import yearly_stats
@@ -689,7 +690,7 @@ def dashboard_f(project_alias=None, folder_id=None, tab=None, page=None):
     if tab is None or tab == '':
         tab = "filechecks"
     else:
-        if tab not in ['filechecks', 'lightbox', 'postprod']:
+        if tab not in ['filechecks', 'qcresults', 'lightbox', 'postprod']:
             error_msg = "Invalid tab ID."
             return render_error(error_msg, 400, project_alias=project_alias)
 
@@ -858,6 +859,7 @@ def dashboard_f(project_alias=None, folder_id=None, tab=None, page=None):
         'no_files': 0,
         'no_errors': 0
     }
+    has_qc_results = False
 
     if folder_id is not None and folder_id != '':
         if transcription == 1:
@@ -876,6 +878,11 @@ def dashboard_f(project_alias=None, folder_id=None, tab=None, page=None):
         else:
             folder_name = folder_name[0]
             fol_last_update = folder_name['last_updated']
+
+        # The QC Results tab only exists when there is a QC table to show.
+        has_qc_results = folder_details_service.folder_has_qc_results(folder_id, transcription)
+        if tab == "qcresults" and not has_qc_results:
+            tab = "filechecks"
 
         if transcription == 1:
             files_count = run_query("SELECT count(*) as no_files FROM transcription_files WHERE folder_transcription_id = %(folder_id)s",
@@ -915,6 +922,8 @@ def dashboard_f(project_alias=None, folder_id=None, tab=None, page=None):
                 }
             post_processing_df = pd.DataFrame()
 
+        elif tab == "qcresults":
+            page_no = "QC Results"
         elif tab == "lightbox":
             page_no = "Lightbox"
         elif tab == "postprod":
@@ -988,6 +997,7 @@ def dashboard_f(project_alias=None, folder_id=None, tab=None, page=None):
                            titles=[''],
                            username=user_name, project_admin=project_admin,
                            is_admin=is_admin, tab=tab, page=page, files_count=files_count,
+                           has_qc_results=has_qc_results,
                            pagination_html=pagination_html, folder_stats=folder_stats,
                            post_processing=[post_processing_df.to_html(table_id='post_processing_table',
                                                        index=False,

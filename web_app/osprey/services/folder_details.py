@@ -311,6 +311,50 @@ def get_folder_files_payload(folder_id_raw):
     return payload, 200, None
 
 
+def folder_has_qc_results(folder_id, transcription):
+    """True when the folder has a visual-QC or transcription-QC table to show.
+
+    Matches the conditions the dashboard QC panels use (qc_checked in
+    get_folder_qc_payload / get_folder_transcription_qc_payload).
+    """
+    if transcription == 1:
+        visual = run_query(
+            "SELECT 1 FROM qc_files WHERE folder_uid = %(folder_id)s LIMIT 1",
+            {'folder_id': folder_id},
+        )
+        if visual:
+            return True
+        transcription_qc = run_query(
+            ("SELECT 1 FROM transcription_qc_folders q "
+             " JOIN transcription_sources s "
+             "   ON (q.transcription_source_id = s.transcription_source_id) "
+             " WHERE q.folder_transcription_id = %(folder_id)s LIMIT 1"),
+            {'folder_id': folder_id},
+        )
+        return bool(transcription_qc)
+    visual = run_query(
+        "SELECT 1 FROM qc_files WHERE folder_id = %(folder_id)s LIMIT 1",
+        {'folder_id': folder_id},
+    )
+    return bool(visual)
+
+
+def get_folder_qc_available_payload(folder_id_raw):
+    """Return {'has_qc_results': bool} for a folder, or (None, status_code, message)."""
+    try:
+        folder_id, transcription = parse_folder_id(folder_id_raw)
+    except ValueError as err:
+        return None, 400, str(err)
+
+    if get_folder_details_row(folder_id, transcription) is None:
+        return None, 404, 'Folder not found'
+
+    return {
+        'folder_id': folder_id,
+        'has_qc_results': folder_has_qc_results(folder_id, transcription),
+    }, 200, None
+
+
 def get_folder_qc_payload(folder_id_raw):
     """Return folder visual-QC sampling summary JSON, or (None, status_code, message)."""
     try:

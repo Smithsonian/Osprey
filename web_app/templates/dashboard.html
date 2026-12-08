@@ -414,6 +414,13 @@
                        data-tab-title="File Checks"
                        {% if tab == "filechecks" %}aria-current="page"{% endif %}>File Checks</a>
                 </li>
+                <li class="nav-item" id="dashboard-qc-tab-item"{% if not has_qc_results %} hidden{% endif %}>
+                    <a href="{{ url_for('dashboard_f', project_alias=project_alias, folder_id=folder_id, tab="qcresults") }}"
+                       class="nav-link {% if tab == "qcresults" %}active{% endif %}"
+                       data-tab="qcresults"
+                       data-tab-title="QC Results"
+                       {% if tab == "qcresults" %}aria-current="page"{% endif %}>QC Results</a>
+                </li>
                 {% if show_lightbox %}
                 <li class="nav-item">
                     <a href="{{ url_for('dashboard_f', project_alias=project_alias, folder_id=folder_id, tab="lightbox") }}"
@@ -439,8 +446,53 @@
 
         <section data-tab-pane="filechecks" aria-label="File checks"{% if tab != "filechecks" %} hidden{% endif %}>
 
+                {% if transcription == 1 %}
+{# Field fill rates from the nightly transcription profile; filled by dashboard_transcription_fill.js #}
+<div id="dashboard-transcription-fill-panel"
+     class="d-none"
+     data-fill-url="{{ url_for('api.api_get_folder_transcription_fill', folder_id=folder_id) }}"
+     data-api-path="{{ request.script_root }}/api/folders/"
+     data-folder-id="{{ folder_id }}"
+     data-report-url="{{ url_for('reports.data_reports', project_alias=project_alias, report_id='transcription_profile') }}">
+    {# Same block/accordion styling as the QC panels (QC Results tab); items are built per source in JS. #}
+    <div class="alert alert-secondary dashboard-qc-block py-2">
+        <div class="accordion" id="transcription_fill_accordion"></div>
+    </div>
+</div>
+                {% endif %}
+<div id="dashboard-files-panel"
+     class="card dashboard-files-card border-dark mb-3 mt-0"
+     data-files-url="{{ url_for('api.api_get_folder_files', folder_id=folder_id) }}"
+     data-api-path="{{ request.script_root }}/api/folders/"
+     data-folder-id="{{ folder_id }}"
+     data-transcription="{{ transcription }}"
+     data-app-root="{{ request.script_root }}"
+     data-check-labels='{{ file_check_labels | tojson }}'>
+    <div class="card-header dashboard-files-card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h3 class="h5 mb-0">Files in folder <span id="dashboard-files-folder-name">{{ folder_name.project_folder }}</span></h3>
+            <span id="dashboard-files-count" class="text-muted small">{{ files_count }} file{% if files_count != 1 %}s{% endif %}</span>
+        </div>
+        <div class="dashboard-files-filters btn-group btn-group-sm" role="group" aria-label="Filter files by check status">
+            <button type="button" class="btn btn-outline-secondary active" data-files-filter="all" aria-pressed="true">All <span class="badge rounded-pill dashboard-filter-count" data-count-for="all"></span></button>
+            <button type="button" class="btn btn-outline-danger" data-files-filter="failed" aria-pressed="false">Failed <span class="badge rounded-pill dashboard-filter-count" data-count-for="failed"></span></button>
+            <button type="button" class="btn btn-outline-secondary" data-files-filter="pending" aria-pressed="false">Pending <span class="badge rounded-pill dashboard-filter-count" data-count-for="pending"></span></button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div id="dashboard-files-loading" class="p-3 text-muted">Loading files…</div>
+        <div id="dashboard-files-error" class="p-3 text-danger d-none" role="alert"></div>
+        <div id="dashboard-files-empty" class="p-3 text-muted d-none">No files in this folder.</div>
+        <div id="dashboard-files-table-wrap" class="dashboard-files-table-wrap d-none">
+            <table id="files_table" class="display table table-sm table-hover dashboard-files-table w-100"></table>
+        </div>
+    </div>
+</div>
 
 
+        </section>
+
+        <section data-tab-pane="qcresults" aria-label="QC results"{% if tab != "qcresults" %} hidden{% endif %}>
 <div id="dashboard-qc-panel"
      data-qc-url="{{ url_for('api.api_get_folder_qc', folder_id=folder_id) }}"
      data-api-path="{{ request.script_root }}/api/folders/"
@@ -504,49 +556,7 @@
         <div class="accordion" id="transcription_qc_accordion"></div>
     </div>
 </div>
-{# Field fill rates from the nightly transcription profile; filled by dashboard_transcription_fill.js #}
-<div id="dashboard-transcription-fill-panel"
-     class="d-none"
-     data-fill-url="{{ url_for('api.api_get_folder_transcription_fill', folder_id=folder_id) }}"
-     data-api-path="{{ request.script_root }}/api/folders/"
-     data-folder-id="{{ folder_id }}"
-     data-report-url="{{ url_for('reports.data_reports', project_alias=project_alias, report_id='transcription_profile') }}">
-    {# Same block/accordion styling as the QC panels above; items are built per source in JS. #}
-    <div class="alert alert-secondary dashboard-qc-block py-2">
-        <div class="accordion" id="transcription_fill_accordion"></div>
-    </div>
-</div>
                 {% endif %}
-<div id="dashboard-files-panel"
-     class="card dashboard-files-card border-dark mb-3 mt-0"
-     data-files-url="{{ url_for('api.api_get_folder_files', folder_id=folder_id) }}"
-     data-api-path="{{ request.script_root }}/api/folders/"
-     data-folder-id="{{ folder_id }}"
-     data-transcription="{{ transcription }}"
-     data-app-root="{{ request.script_root }}"
-     data-check-labels='{{ file_check_labels | tojson }}'>
-    <div class="card-header dashboard-files-card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div>
-            <h3 class="h5 mb-0">Files in folder <span id="dashboard-files-folder-name">{{ folder_name.project_folder }}</span></h3>
-            <span id="dashboard-files-count" class="text-muted small">{{ files_count }} file{% if files_count != 1 %}s{% endif %}</span>
-        </div>
-        <div class="dashboard-files-filters btn-group btn-group-sm" role="group" aria-label="Filter files by check status">
-            <button type="button" class="btn btn-outline-secondary active" data-files-filter="all" aria-pressed="true">All <span class="badge rounded-pill dashboard-filter-count" data-count-for="all"></span></button>
-            <button type="button" class="btn btn-outline-danger" data-files-filter="failed" aria-pressed="false">Failed <span class="badge rounded-pill dashboard-filter-count" data-count-for="failed"></span></button>
-            <button type="button" class="btn btn-outline-secondary" data-files-filter="pending" aria-pressed="false">Pending <span class="badge rounded-pill dashboard-filter-count" data-count-for="pending"></span></button>
-        </div>
-    </div>
-    <div class="card-body p-0">
-        <div id="dashboard-files-loading" class="p-3 text-muted">Loading files…</div>
-        <div id="dashboard-files-error" class="p-3 text-danger d-none" role="alert"></div>
-        <div id="dashboard-files-empty" class="p-3 text-muted d-none">No files in this folder.</div>
-        <div id="dashboard-files-table-wrap" class="dashboard-files-table-wrap d-none">
-            <table id="files_table" class="display table table-sm table-hover dashboard-files-table w-100"></table>
-        </div>
-    </div>
-</div>
-
-
         </section>
 
         {% if show_lightbox %}

@@ -842,6 +842,48 @@
             });
         }
 
+        // QC Results tab: only shown when the folder has a QC table. The
+        // server decides for the first render; soft folder switches and
+        // background refreshes re-check it here.
+        var qcTabItem = document.getElementById('dashboard-qc-tab-item');
+
+        function tabAvailable(tab) {
+            if (!paneFor(tab)) {
+                return false;
+            }
+            return !(tab === 'qcresults' && qcTabItem && qcTabItem.hidden);
+        }
+
+        function updateQcTabVisibility(folderId) {
+            if (!qcTabItem) {
+                return Promise.resolve();
+            }
+            var requestFolderId = String(folderId);
+            var url = appRoot + '/api/folders/' + encodeURIComponent(requestFolderId) + '/qc_available';
+            return fetch(url, { credentials: 'same-origin' })
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('Could not check QC results (' + response.status + ')');
+                    }
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (requestFolderId !== selectedFolderId) {
+                        return;
+                    }
+                    qcTabItem.hidden = !data.has_qc_results;
+                    if (qcTabItem.hidden && activeTab === 'qcresults') {
+                        setActiveTab('filechecks');
+                        if (window.history && window.history.replaceState) {
+                            window.history.replaceState({ folderId: selectedFolderId, tab: activeTab }, '',
+                                folderDashboardUrl(selectedFolderId, activeTab));
+                        }
+                        updatePageTitle();
+                        loadPane('filechecks');
+                    }
+                });
+        }
+
         function activePanelModules() {
             return modulesInPane(paneFor(activeTab));
         }
@@ -891,10 +933,11 @@
             updateDashboardTabLinks(folderId);
             pushHistory();
             loadPane(activeTab);
+            quietly(updateQcTabVisibility(folderId));
         }
 
         function switchTab(tab) {
-            if (tab === activeTab || !paneFor(tab)) {
+            if (tab === activeTab || !tabAvailable(tab)) {
                 return;
             }
             setActiveTab(tab);
@@ -1050,6 +1093,7 @@
                         jobs.push(Promise.resolve(mod.refresh()));
                     }
                 });
+                jobs.push(updateQcTabVisibility(selectedFolderId));
             }
 
             Promise.all(jobs.map(function (job) {
@@ -1132,11 +1176,17 @@
                 window.location.reload();
                 return;
             }
-            var tab = event.state.tab && paneFor(event.state.tab) ? event.state.tab : 'filechecks';
+            // The QC Results tab may be hidden for the current folder; for
+            // another folder it is shown until updateQcTabVisibility checks.
+            var folderChanged = String(folderId) !== selectedFolderId;
+            if (folderChanged && qcTabItem) {
+                qcTabItem.hidden = false;
+            }
+            var tab = event.state.tab && tabAvailable(event.state.tab) ? event.state.tab : 'filechecks';
             if (tab !== activeTab) {
                 setActiveTab(tab);
             }
-            if (String(folderId) !== selectedFolderId) {
+            if (folderChanged) {
                 updateSelectedFolder(folderId);
                 scrollSelectedIntoView();
                 updateDashboardTabLinks(folderId);
@@ -1144,6 +1194,9 @@
                 updatePageTitle();
             }
             loadPane(tab);
+            if (folderChanged) {
+                quietly(updateQcTabVisibility(folderId));
+            }
         });
 
         ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(function (eventName) {
