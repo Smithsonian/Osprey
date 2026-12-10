@@ -1,0 +1,47 @@
+{% extends "sysadmin_base.html" %}
+{% from "partials/_sysadmin_macros.html" import section_error, card %}
+
+{% block sysadmin_content %}
+
+{% call card('Public images by project') %}
+  {% if not projects.ok %}{{ section_error(projects) }}
+  {% elif not projects.data %}
+    <p class="text-muted mb-0">No projects with statistics found.</p>
+  {% else %}
+  <p class="text-muted small">Number of each project's images that are publicly available
+    (<code>projects_stats.images_public</code>). Only the fields you change are saved; a blank field saves 0.</p>
+  <form method="post" action="{{ url_for('sysadmin.public_images_save') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle">
+        <thead>
+          <tr>
+            <th scope="col">Project</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="text-end">Images taken</th>
+            <th scope="col" class="text-end">Public images</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in projects.data %}
+          <tr>
+            <td><label for="images_public_{{ p.project_id }}" class="mb-0">{{ p.project_title or ('Project ' ~ p.project_id) }}</label>
+              <span class="text-muted small">({{ p.project_id }})</span></td>
+            <td class="small">{{ p.project_status }}</td>
+            <td class="text-end">{{ '{:,}'.format(p.images_taken) if p.images_taken is not none else '—' }}</td>
+            <td class="text-end" style="width: 11rem">
+              <input type="number" min="0" step="1" class="form-control form-control-sm text-end"
+                     id="images_public_{{ p.project_id }}" name="images_public_{{ p.project_id }}"
+                     value="{{ p.images_public if p.images_public is not none else 0 }}">
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <button type="submit" class="btn btn-osprey btn-sm"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save changes</button>
+  </form>
+  {% endif %}
+{% endcall %}
+
+{% endblock %}

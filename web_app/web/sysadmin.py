@@ -3,7 +3,11 @@
 Only served on internal deployments (site_net == "internal"). Anyone else
 who reaches these URLs — wrong site, or not an admin — is sent to /home.
 
-Pages are read-only except these POST actions: requeue a pregenerated
+Tabs in SUPERUSER_NAV are only for the superuser (user_id 101); other
+sysadmins see the NAV tabs only.
+
+Pages are read-only except these POST actions: set projects' public image
+counts (projects_stats.images_public), requeue a pregenerated
 report, queue a pregenerated sysadmin report, clear the app cache,
 add/remove project custom data values, deactivate/reactivate a user, set
 a project's QC method, release a folder's QC lock, and update a folder's
@@ -39,6 +43,7 @@ from osprey.services import project_custom_data as custom_data
 from osprey.services import qc as qc_service
 from osprey.services import report_materializations as materializations
 from osprey.services import sysadmin_audit
+from osprey.services import sysadmin_public_images as public_images_service
 from osprey.services import reports as report_service
 from osprey.services import sysadmin_reports
 from osprey.services import sysadmin_data
@@ -50,20 +55,26 @@ from osprey.services.system_status import section
 
 sysadmin_bp = Blueprint('sysadmin', __name__, url_prefix='/sysadmin')
 
-# (endpoint, label, icon) for the tab bar in sysadmin_base.html.
-NAV = (
+# The superuser (users.user_id == SUPERUSER_ID) gets a second tab section.
+SUPERUSER_ID = 101
+
+# (endpoint, label, icon) for the tab bars in sysadmin_base.html.
+SUPERUSER_NAV = (
+    ('sysadmin.public_images', 'Public images', 'fa-globe'),
     ('sysadmin.index', 'Status', 'fa-gauge-high'),
     ('sysadmin.schema', 'Schema & tables', 'fa-database'),
     ('sysadmin.users', 'Users', 'fa-users'),
-    ('sysadmin.projects', 'Projects', 'fa-folder-tree'),
-    ('sysadmin.qc_settings', 'QC Settings', 'fa-list-check'),
-    ('sysadmin.folder_errors', 'Folder Errors', 'fa-triangle-exclamation'),
     ('sysadmin.dams', 'DAMS', 'fa-cloud-arrow-up'),
     ('sysadmin.api_keys', 'API keys', 'fa-key'),
     ('sysadmin.kiosks', 'Kiosks', 'fa-desktop'),
-    ('sysadmin.audit', 'Audit', 'fa-clock-rotate-left'),
-    ('sysadmin.reports', 'Reports', 'fa-file-lines'),
     ('sysadmin.generate', 'Generate Reports', 'fa-play'),
+    ('sysadmin.audit', 'Audit', 'fa-clock-rotate-left'),
+)
+NAV = (
+    ('sysadmin.projects', 'Projects', 'fa-folder-tree'),
+    ('sysadmin.qc_settings', 'QC Settings', 'fa-list-check'),
+    ('sysadmin.folder_errors', 'Folder Errors', 'fa-triangle-exclamation'),
+    ('sysadmin.reports', 'Reports', 'fa-file-lines'),
     ('sysadmin.data_entry', 'Data Entry', 'fa-pen-to-square'),
 )
 
@@ -96,6 +107,24 @@ def sysadmin_required(view):
     return wrapped
 
 
+def is_superuser():
+    """True when the signed-in user is the superuser (user_id 101)."""
+    return str(getattr(current_user, 'id', '')) == str(SUPERUSER_ID)
+
+
+def superuser_required(view):
+    """sysadmin_required plus the superuser check. Other sysadmins are sent
+    to the Projects tab (the first tab they can see)."""
+    @functools.wraps(view)
+    def wrapped(*args, **kwargs):
+        if not is_superuser():
+            logger.warning("sysadmin superuser page {} denied for {}".format(
+                view.__name__, current_user.name))
+            return redirect(url_for('sysadmin.projects'))
+        return view(*args, **kwargs)
+    return sysadmin_required(wrapped)
+
+
 def _stale_count():
     """Stale-project count for the Status badge; 0 if it cannot be read."""
     try:
@@ -106,18 +135,63 @@ def _stale_count():
 
 
 def _render(template, **context):
+    superuser = is_superuser()
     return render_template(template, username=current_user.name, nav=NAV,
-                           stale_count=_stale_count(), **context)
+                           superuser_nav=SUPERUSER_NAV if superuser else (),
+                           stale_count=_stale_count() if superuser else 0, **context)
 
 
 @sysadmin_bp.route('/', methods=['GET'], provide_automatic_options=False)
 @sysadmin_required
 def index():
+    """Status tab for the superuser; the landing URL (navbar link) for every
+    sysadmin, so the others go straight to their first tab."""
+    if not is_superuser():
+        return redirect(url_for('sysadmin.projects'))
     return _render('sysadmin.html', status=system_status.collect())
 
 
+@sysadmin_bp.route('/public-images/', methods=['GET'], provide_automatic_options=False)
+@superuser_required
+def public_images():
+    """Edit projects_stats.images_public, one field per project."""
+    return _render('sysadmin_public_images.html',
+                   projects=section('public images', public_images_service.list_projects))
+
+
+@sysadmin_bp.route('/public-images/', methods=['POST'], provide_automatic_options=False)
+@superuser_required
+def public_images_save():
+    """Save the changed images_public values (unchanged fields are skipped)."""
+    back = redirect(url_for('sysadmin.public_images'))
+    try:
+        projects = public_images_service.list_projects()
+        changes = public_images_service.parse_form(request.form, projects)
+    except public_images_service.PublicImagesError as err:
+        flash("Nothing saved: {}.".format(err), 'danger')
+        return back
+    except Exception:  # boundary: DB read; logged with context
+        logger.exception("sysadmin public images load failed")
+        flash("Could not read the projects; see ospreyapp.log.", 'danger')
+        return back
+    if not changes:
+        flash("No changes to save.", 'info')
+        return back
+    try:
+        public_images_service.save(changes, projects)
+    except Exception:  # boundary: DB writes; logged with context
+        logger.exception("sysadmin public images save failed: {}".format(changes))
+        flash("Could not save all values; see ospreyapp.log.", 'danger')
+        return back
+    logger.warning("sysadmin {} set images_public: {}".format(current_user.name, changes))
+    flash("Updated public images for {} project{}. The homepage shows the new totals "
+          "once its cache expires (or after Clear cache on the Status tab).".format(
+              len(changes), '' if len(changes) == 1 else 's'), 'success')
+    return back
+
+
 @sysadmin_bp.route('/schema/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def schema():
     return _render('sysadmin_schema.html',
                    schema=section('schema', sysadmin_data.schema_status),
@@ -126,7 +200,7 @@ def schema():
 
 
 @sysadmin_bp.route('/users/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def users():
     return _render('sysadmin_users.html',
                    users=section('users', sysadmin_data.users),
@@ -135,7 +209,7 @@ def users():
 
 
 @sysadmin_bp.route('/users/<int:user_id>/deactivate', methods=['POST'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def deactivate_user(user_id):
     """Set users.user_active = 0 (confirmed in a modal on the Users page)."""
     try:
@@ -158,7 +232,7 @@ def deactivate_user(user_id):
 
 
 @sysadmin_bp.route('/users/<int:user_id>/reactivate', methods=['POST'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def reactivate_user(user_id):
     """Set users.user_active = 1 (confirmed in a modal on the Users page)."""
     try:
@@ -287,7 +361,7 @@ def folder_errors():
 
 
 @sysadmin_bp.route('/dams/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def dams():
     """Step 1: choose a project (a GET form, so ?project_id= jumps to step 2)."""
     project_id = request.args.get('project_id', type=int)
@@ -297,7 +371,7 @@ def dams():
 
 
 @sysadmin_bp.route('/dams/<int:project_id>/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def dams_project(project_id):
     """Step 2: the project's folders, their DAMS badge, and an update button each."""
     project = sysadmin_data.dams_project(project_id)
@@ -309,7 +383,7 @@ def dams_project(project_id):
 
 @sysadmin_bp.route('/dams/<int:project_id>/<int:folder_id>/update', methods=['POST'],
                    provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def dams_update(project_id, folder_id):
     """Mark the folder as sent to DAMS and pull dams_uan values from the DAMS
     view (files.send_folder_to_dams; replaces the old GET /folder_update)."""
@@ -333,19 +407,19 @@ def dams_update(project_id, folder_id):
 
 
 @sysadmin_bp.route('/api-keys/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def api_keys():
     return _render('sysadmin_api_keys.html', api=section('api keys', sysadmin_data.api_keys))
 
 
 @sysadmin_bp.route('/kiosks/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def kiosks():
     return _render('sysadmin_kiosks.html', kiosks=section('kiosks', sysadmin_data.kiosks))
 
 
 @sysadmin_bp.route('/audit/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def audit():
     """Audit trail of project/folder/file changes, newest first, filterable."""
     filters = sysadmin_audit.parse_filters(request.args)
@@ -359,7 +433,7 @@ def audit():
 
 
 @sysadmin_bp.route('/audit/<int:audit_id>/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def audit_event(audit_id):
     """One audit row plus its detail line from ospreyaudit.log."""
     row = section('audit event', lambda: sysadmin_audit.event(audit_id))
@@ -409,7 +483,7 @@ def requeue_report(project_id, report_id):
 
 
 @sysadmin_bp.route('/cache/clear', methods=['POST'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def clear_cache():
     """Empty the shared FileSystemCache (all processes use the same directory)."""
     try:
@@ -434,7 +508,7 @@ def _generate_groups():
 
 
 @sysadmin_bp.route('/generate/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def generate():
     return _render('sysadmin_generate.html', groups=section('generate reports', _generate_groups),
                    preview_rows=sysadmin_reports.PREVIEW_ROWS)
@@ -451,7 +525,7 @@ def _load_report_or_404(report_id):
 
 
 @sysadmin_bp.route('/generate/<report_id>/', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def generate_run(report_id):
     """Run a live sysadmin report and show the first rows."""
     report = _load_report_or_404(report_id)
@@ -473,7 +547,7 @@ def generate_run(report_id):
 
 
 @sysadmin_bp.route('/generate/<report_id>/download.csv', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def generate_download(report_id):
     """Full result of a live sysadmin report as CSV."""
     report = _load_report_or_404(report_id)
@@ -494,7 +568,7 @@ def generate_download(report_id):
 
 
 @sysadmin_bp.route('/generate/<report_id>/queue', methods=['POST'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def generate_queue(report_id):
     """Queue a pregenerated sysadmin report for the next materialize_reports.py pass."""
     report = _load_report_or_404(report_id)
@@ -520,7 +594,7 @@ def generate_queue(report_id):
 
 
 @sysadmin_bp.route('/generate/<report_id>/file/<fmt>', methods=['GET'], provide_automatic_options=False)
-@sysadmin_required
+@superuser_required
 def generate_file(report_id, fmt):
     """Latest CSV/XLSX of a pregenerated sysadmin report (served from outside static/)."""
     if fmt not in ('csv', 'xlsx'):

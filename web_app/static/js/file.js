@@ -7,8 +7,7 @@
   var TAB_TARGETS = {
     checks: '#file-tab-checks-btn',
     post: '#file-tab-post-btn',
-    metadata: '#file-tab-metadata-btn',
-    links: '#file-tab-links-btn'
+    metadata: '#file-tab-metadata-btn'
   };
 
   function isEditableTarget(el) {

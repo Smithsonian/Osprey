@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% from "_file_links.html" import file_links_panel %}
+
 {% block title %}Details of {{ file_details.file_name }} - DPO Collections Digitization Dashboard{% endblock %}
 
 {% block homelink %}
@@ -296,6 +298,8 @@
                         {% endif %}
                       </div>
                     {% endif %}
+
+                    {{ file_links_panel(file_links) }}
                   </div>
                 </div>
             </div>
@@ -393,6 +397,8 @@
                         {% endif %}
                       </div>
                     {% endif %}
+
+                    {{ file_links_panel(file_links) }}
                   </div>
                 </div>
             </div>
@@ -472,21 +478,6 @@
             {% endif %}
           </button>
         </li>
-        {% if file_links|length > 0 %}
-          <li class="nav-item" role="presentation">
-            <button class="nav-link"
-                    id="file-tab-links-btn"
-                    data-bs-toggle="tab"
-                    data-bs-target="#file-tab-links"
-                    type="button"
-                    role="tab"
-                    aria-controls="file-tab-links"
-                    aria-selected="false">
-              Links
-              <span class="badge rounded-pill text-bg-secondary ms-1">{{ file_links|length }}</span>
-            </button>
-          </li>
-        {% endif %}
       </ul>
 
       <div class="tab-content file-details-tab-content p-3">
@@ -631,28 +622,6 @@
             {% endif %}
           </div>
         </div>
-
-        {% if file_links|length > 0 %}
-          <div class="tab-pane fade"
-               id="file-tab-links"
-               role="tabpanel"
-               aria-labelledby="file-tab-links-btn"
-               tabindex="0">
-            <div class="list-group">
-              {% for link in file_links %}
-                <a href="{{ link.link_url }}"
-                   title="{{ link.link_aria }}"
-                   class="list-group-item list-group-item-action"
-                   {% if link.link_url[0:4] == 'http' %}target="_blank" rel="noopener noreferrer"{% endif %}>
-                  {{ link.link_name | safe }}
-                  {% if link.link_url[0:4] == 'http' %}
-                    <i class="fa-solid fa-arrow-up-right-from-square fa-xs float-end text-muted" aria-hidden="true"></i>
-                  {% endif %}
-                </a>
-              {% endfor %}
-            </div>
-          </div>
-        {% endif %}
       </div>
     </div>
 

@@ -1200,8 +1200,8 @@ def dashboard(project_alias=None, folder_id=None):
             project_disk = "{}: {}".format(disk['filetype'], disk['filesize'])
         i += 1
 
-    # Recent images
-    if transcription == 1:
+    # Recent images (not shown for transcription or completed projects)
+    if transcription == 1 or project_info.get('project_status') == 'Completed':
         recent_images = []
     else:
         preview_filter = project_info['preview_filter']

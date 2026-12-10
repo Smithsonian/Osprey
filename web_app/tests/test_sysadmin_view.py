@@ -34,7 +34,7 @@ def client(monkeypatch):
     monkeypatch.setattr(app, 'secret_key', 'test-only-not-a-secret')
     # load_user() looks the session's username up in the users table.
     monkeypatch.setattr('app.run_query', lambda q, p=None: [
-        {'username': 'alice', 'user_id': 1, 'user_active': 1, 'full_name': 'Alice'}])
+        {'username': 'alice', 'user_id': 101, 'user_active': 1, 'full_name': 'Alice'}])
     c = app.test_client()
     with c.session_transaction() as sess:
         sess['_user_id'] = 'alice'

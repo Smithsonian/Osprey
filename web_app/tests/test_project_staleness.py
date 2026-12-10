@@ -67,7 +67,7 @@ def client(monkeypatch):
     app.config['WTF_CSRF_ENABLED'] = False
     monkeypatch.setattr(app, 'secret_key', 'test-only-not-a-secret')
     monkeypatch.setattr('app.run_query', lambda q, p=None: [
-        {'username': 'alice', 'user_id': 1, 'user_active': 1, 'full_name': 'Alice'}])
+        {'username': 'alice', 'user_id': 101, 'user_active': 1, 'full_name': 'Alice'}])
     monkeypatch.setattr(settings, 'site_net', 'internal')
     c = app.test_client()
     with c.session_transaction() as sess:

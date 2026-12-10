@@ -17,17 +17,27 @@
     </div>
   </div>
 
-  <nav class="dashboard-fact-chips mb-4" aria-label="System admin sections">
-    {% for endpoint, label, icon in nav %}
+  {% macro tab_bar(tabs, aria_label, show_stale=False) %}
+  <nav class="dashboard-fact-chips mb-3" aria-label="{{ aria_label }}">
+    {% for endpoint, label, icon in tabs %}
     <a class="dashboard-fact-chip dashboard-fact-chip-link{% if request.endpoint == endpoint %} fw-bold{% endif %}"
        href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>
       <i class="fa-solid {{ icon }}" aria-hidden="true"></i> {{ label }}
-      {% if endpoint == 'sysadmin.index' and stale_count %}
+      {% if show_stale and endpoint == 'sysadmin.index' and stale_count %}
       <span class="badge bg-danger ms-1" title="Ongoing projects with no recent updates">{{ stale_count }}<span class="visually-hidden"> projects with no recent updates</span></span>
       {% endif %}
     </a>
     {% endfor %}
   </nav>
+  {% endmacro %}
+
+  {% if superuser_nav %}
+  <h2 class="h6 text-uppercase text-muted small mb-2"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Superuser</h2>
+  {{ tab_bar(superuser_nav, 'Superuser sections', show_stale=True) }}
+  <h2 class="h6 text-uppercase text-muted small mb-2">System admin</h2>
+  {% endif %}
+  {{ tab_bar(nav, 'System admin sections') }}
+  <div class="mb-4"></div>
 
   {% for category, message in get_flashed_messages(with_categories=true) %}
   <div class="alert alert-{{ category if category in ('success', 'warning', 'danger') else 'info' }} mb-3" role="status">{{ message }}</div>
